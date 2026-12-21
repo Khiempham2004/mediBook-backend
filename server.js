@@ -1,0 +1,38 @@
+const express = require('express');
+const cors = require('cors');
+const dotenv = require('dotenv');
+dotenv.config();
+const connectDB = require('./configs/database');
+const authRoutes = require('./routes/auth.routes');
+const doctorsRoutes = require('./routes/doctors.routes');
+const appointmentsRoutes = require('./routes/appointments.routes');
+const medicalRecordsRoutes = require('./routes/medical-records.routes');
+const cookieParser = require("cookie-parser");
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(cookieParser());
+app.use(cors());
+app.use(express.json());
+app.use('/api/auth', authRoutes);
+app.use('/api/doctors', doctorsRoutes);
+app.use('/api/appointments', appointmentsRoutes);
+app.use('/api/medical-records', medicalRecordsRoutes);
+
+app.get('/' , (req , res)=>{
+   res.send('hello from simple server :)')
+})
+
+async function startServer() {
+  try {
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`Server running is MediBook ${PORT}`);
+    });
+  } catch (error) {
+    console.error('Backend startup failed:', error.message);
+    process.exitCode = 1;
+  }
+}
+
+startServer();
