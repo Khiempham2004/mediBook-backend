@@ -10,6 +10,9 @@ const {
   getPatientRecord,
   getPatientPrescriptions,
   getPatientLabResults,
+  getDoctorPatientHistory,
+  completeDoctorVisit,
+  amendDoctorRecord,
 } = require("../controllers/medical-records/medical-record.controller");
 
 const router = express.Router();
@@ -20,6 +23,10 @@ router.get("/patient/me/visits", verifyToken, authorize("patient"), getPatientVi
 router.get("/patient/me/prescriptions", verifyToken, authorize("patient"), getPatientPrescriptions);
 router.get("/patient/me/lab-results", verifyToken, authorize("patient"), getPatientLabResults);
 router.get("/patient/me/records/:id", verifyToken, authorize("patient"), getPatientRecord);
+
+router.post("/doctor/appointments/:appointmentId/complete", verifyToken, authorize("doctor"), completeDoctorVisit);
+router.get("/doctor/patients/:patientId/history", verifyToken, authorize("doctor"), getDoctorPatientHistory);
+router.patch("/doctor/:id/amend", verifyToken, authorize("doctor"), amendDoctorRecord);
 
 router.use(verifyToken, authorize("admin"));
 router.get("/", getMedicalRecords);

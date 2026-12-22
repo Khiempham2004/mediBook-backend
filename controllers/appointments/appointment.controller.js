@@ -165,7 +165,7 @@ const getAllAppointment = async (req, res) => {
         const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
         const status = typeof req.query.status === "string" ? req.query.status : "";
         const date = typeof req.query.date === "string" ? req.query.date : "";
-        const validStatuses = ["pending", "confirmed", "checked_in", "cancelled", "completed"];
+        const validStatuses = ["pending", "confirmed", "checked_in", "cancelled", "completed", "no_show"];
         if (status && !validStatuses.includes(status)) {
             return res.status(400).json({ success: false, message: "Trạng thái lịch khám không hợp lệ." });
         }
@@ -188,7 +188,7 @@ const getAllAppointment = async (req, res) => {
         }
         const [appointments, total] = await Promise.all([
             appointmentModel.find(filter)
-                .populate("patient", "name email")
+                .populate("patient", "name email phone dateOfBirth gender")
                 .populate("doctor", "name specialty")
                 .sort({ date: 1, time: 1, createdAt: -1 })
                 .skip((page - 1) * limit)
@@ -255,7 +255,7 @@ const putAppointmentStatus = async (req, res) => {
             .json({ success: false, message: "Mã lịch khám không hợp lệ." });
     }
     const nextStatus = req.body.status;
-    if (!["confirmed", "checked_in", "cancelled", "completed"].includes(nextStatus)) {
+    if (!["confirmed", "checked_in", "cancelled", "no_show", "completed"].includes(nextStatus)) {
         return res
             .status(400)
             .json({ success: false, message: "Trạng thái cập nhật không hợp lệ." });
@@ -276,13 +276,17 @@ const putAppointmentStatus = async (req, res) => {
         }
 
         const allowedTransitions = req.user.role === "admin"
-            ? { pending: ["confirmed", "cancelled"] }
-            : { confirmed: ["checked_in"], checked_in: ["completed"] };
+            ? { pending: ["confirmed", "cancelled"], confirmed: ["cancelled", "no_show"] }
+            : { confirmed: ["checked_in", "cancelled", "no_show"], checked_in: ["cancelled"] };
         if (!(allowedTransitions[appointment.status] || []).includes(nextStatus)) {
             return res.status(409).json({
                 success: false,
                 message: "Không thể chuyển lịch khám sang trạng thái này.",
             });
+        }
+        if (nextStatus === "no_show") {
+            const appointmentTime = new Date(`${appointment.date}T${appointment.time}:00+07:00`).getTime();
+            if (appointmentTime > Date.now()) return res.status(409).json({ success: false, message: "Chỉ có thể ghi nhận vắng mặt sau giờ hẹn." });
         }
         appointment.status = nextStatus;
         if (nextStatus === "cancelled") appointment.activeSlot = undefined;
@@ -291,8 +295,10 @@ const putAppointmentStatus = async (req, res) => {
             success: true,
             message: nextStatus === "checked_in"
                 ? "Đã xác nhận bệnh nhân đến khám."
-                : nextStatus === "completed"
-                    ? "Đã hoàn tất buổi khám."
+                : nextStatus === "cancelled"
+                    ? "Đã hủy buổi khám."
+                    : nextStatus === "no_show"
+                        ? "Đã ghi nhận bệnh nhân vắng mặt."
                     : "Đã cập nhật trạng thái lịch khám.",
             data: appointment,
         });
