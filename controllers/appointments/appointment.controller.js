@@ -198,7 +198,7 @@ const getAllAppointment = async (req, res) => {
         const [appointments, total] = await Promise.all([
             appointmentModel.find(filter)
                 .populate("patient", req.user.role === 'receptionist' || req.user.role === 'nurse' ? "name email phone" : "name email phone dateOfBirth gender")
-                .populate("doctor", "name specialty")
+                .populate("doctor", "name specialty consultationFee")
                 .populate("assignedNurses", "name email")
                 .sort({ date: 1, time: 1, createdAt: -1 })
                 .skip((page - 1) * limit)

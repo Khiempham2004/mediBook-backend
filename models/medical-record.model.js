@@ -14,6 +14,7 @@ const adminStatusChangeSchema = new mongoose.Schema(
 const prescriptionItemSchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, required: true },
+    strength: { type: String, trim: true, default: '' },
     dosage: { type: String, trim: true, default: "" },
     frequency: { type: String, trim: true, default: "" },
     duration: { type: String, trim: true, default: "" },

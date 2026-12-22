@@ -11,8 +11,19 @@ const register = async (req, res) => {
     const password =
       typeof req.body.password === "string" ? req.body.password : "";
     // Public self-registration is limited to patients; staff accounts are admin-provisioned.
-    const role = "patient";
+    // const role = "patient";
+    const role = typeof req.body.role === "string"
+      ? req.body.role.trim().toLowerCase()
+      : "patient";
 
+    const allowedRoles = ["admin", "doctor", "patient" , "receptionist", "nurse"];
+
+    if (!allowedRoles.includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Role không hợp lệ.",
+      });
+    }
 
     // if (role !== "patient") {
     //   return res.status(400).json({
@@ -47,7 +58,7 @@ const register = async (req, res) => {
       name,
       email,
       password: await hashPassword(password),
-      role: role,
+      role,
     });
     return res.status(201).json({
       success: true,

@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 
 async function getTasks(req, res) {
   const appointments = await Appointment.find({ assignedNurses: req.user._id })
+    .populate('medicalRecord', 'recordCode diagnosis clinicalStatus adminStatus')
     .populate('patient', 'name email phone dateOfBirth gender')
     .populate('doctor', 'name specialty')
     .populate('assignedNurses', 'name')

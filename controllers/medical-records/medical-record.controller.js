@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const MedicalRecord = require('../../models/medical-record.model');
 const Appointment = require('../../models/appointment.model');
 const User = require('../../models/auth.model');
+const Prescription = require('../../models/prescription.model');
 
 async function getDoctorPatientHistory(req, res) {
   if (!mongoose.isValidObjectId(req.params.patientId))
@@ -81,10 +82,11 @@ async function completeDoctorVisit(req, res) {
     return res.status(400).json({ success: false, message: 'Danh sách đơn thuốc không hợp lệ.' });
   const prescriptions = (body.prescriptions || []).map((item) => {
     if (!item || typeof item !== 'object' || typeof item.name !== 'string') return null;
-    const textFields = ['dosage', 'frequency', 'duration', 'instructions'];
+    const textFields = ['strength', 'dosage', 'frequency', 'duration', 'instructions'];
     if (textFields.some((key) => item[key] !== undefined && typeof item[key] !== 'string')) return null;
     return {
       name: item.name.trim(),
+      strength: (item.strength || '').trim(),
       dosage: (item.dosage || '').trim(),
       frequency: (item.frequency || '').trim(),
       duration: (item.duration || '').trim(),
@@ -93,6 +95,8 @@ async function completeDoctorVisit(req, res) {
   });
   if (prescriptions.some((item) => !item || !item.name || item.name.length > 200) || prescriptions.length > 50)
     return res.status(400).json({ success: false, message: 'Thông tin đơn thuốc không hợp lệ.' });
+  let createdRecord;
+  let createdPrescription;
   try {
     const record = await MedicalRecord.create({
       recordCode: `MR-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
@@ -106,12 +110,25 @@ async function completeDoctorVisit(req, res) {
       prescriptions,
       clinicalStatus: 'signed',
     });
+    createdRecord = record;
+    if (prescriptions.length) {
+      createdPrescription = await Prescription.create({
+        medicalRecord: record._id,
+        patient: appointment.patient,
+        doctor: req.user._id,
+        appointment: appointment._id,
+        prescribedBy: req.user._id,
+        prescriberRole: 'doctor',
+        items: prescriptions.map(item => ({ ...item, strength: item.strength || '' })),
+      });
+    }
     const updated = await Appointment.findOneAndUpdate(
       { _id: appointment._id, doctor: req.user._id, status: 'checked_in' },
       { $set: { status: 'completed', medicalRecord: record._id } },
       { new: true },
     );
     if (!updated) {
+      if (createdPrescription) await Prescription.deleteOne({ _id: createdPrescription._id });
       await MedicalRecord.deleteOne({ _id: record._id, doctor: req.user._id });
       return res
         .status(409)
@@ -126,6 +143,8 @@ async function completeDoctorVisit(req, res) {
       .status(201)
       .json({ success: true, message: 'Đã hoàn tất buổi khám và tạo hồ sơ y tế.', data: record });
   } catch (error) {
+    if (createdPrescription) await Prescription.deleteOne({ _id: createdPrescription._id }).catch(() => {});
+    if (createdRecord) await MedicalRecord.deleteOne({ _id: createdRecord._id, doctor: req.user._id }).catch(() => {});
     if (error.code === 11000)
       return res.status(409).json({ success: false, message: 'Lịch khám này đã có hồ sơ y tế.' });
     if (error.name === 'ValidationError')
