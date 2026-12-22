@@ -14,6 +14,9 @@ const appointmentSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    assignedNurses: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", index: true }],
+    checkedInBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    bookedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     medicalRecord: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "MedicalRecord",

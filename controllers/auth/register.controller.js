@@ -10,10 +10,8 @@ const register = async (req, res) => {
         : "";
     const password =
       typeof req.body.password === "string" ? req.body.password : "";
-    const role =
-      typeof req.body.role === "string"
-        ? req.body.role.trim().toLowerCase()
-        : "patient";
+    // Public self-registration is limited to patients; staff accounts are admin-provisioned.
+    const role = "patient";
 
 
     // if (role !== "patient") {

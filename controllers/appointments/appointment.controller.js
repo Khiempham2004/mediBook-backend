@@ -80,6 +80,7 @@ const getAllAvailability = async (req, res) => {
 };
 
 const createAppointment = async (req, res) => {
+    const patientId = req.user.role === 'receptionist' ? req.body.patientId : req.user._id;
     const doctorId =
         typeof req.body.doctorId === "string" ? req.body.doctorId : "";
     const date = typeof req.body.date === "string" ? req.body.date : "";
@@ -91,6 +92,9 @@ const createAppointment = async (req, res) => {
         return res
             .status(400)
             .json({ success: false, message: "Vui lòng chọn bác sĩ hợp lệ." });
+    }
+    if (!mongoose.isValidObjectId(patientId) || (req.user.role === 'receptionist' && !(await User.exists({ _id: patientId, role: 'patient', isActive: { $ne: false } })))) {
+        return res.status(400).json({ success: false, message: 'Vui lòng chọn bệnh nhân hợp lệ.' });
     }
     if (
         !validClinicDate(date) ||
@@ -121,13 +125,14 @@ const createAppointment = async (req, res) => {
 
         const activeSlot = `${doctorId}:${date}:${time}`;
         const appointment = await appointmentModel.create({
-            patient: req.user._id,
+            patient: patientId,
             doctor: doctor._id,
             date,
             time,
             specialty: doctor.specialty || "",
             reason,
             activeSlot,
+            bookedBy: req.user.role === 'receptionist' ? req.user._id : undefined,
         });
         await appointment.populate([
             { path: "patient", select: "name email" },
@@ -159,6 +164,10 @@ const getAllAppointment = async (req, res) => {
                 ? {}
                 : req.user.role === "doctor"
                     ? { doctor: req.user._id }
+                    : req.user.role === "nurse"
+                        ? { assignedNurses: req.user._id }
+                    : req.user.role === "receptionist"
+                        ? {}
                     : { patient: req.user._id };
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
@@ -188,8 +197,9 @@ const getAllAppointment = async (req, res) => {
         }
         const [appointments, total] = await Promise.all([
             appointmentModel.find(filter)
-                .populate("patient", "name email phone dateOfBirth gender")
+                .populate("patient", req.user.role === 'receptionist' || req.user.role === 'nurse' ? "name email phone" : "name email phone dateOfBirth gender")
                 .populate("doctor", "name specialty")
+                .populate("assignedNurses", "name email")
                 .sort({ date: 1, time: 1, createdAt: -1 })
                 .skip((page - 1) * limit)
                 .limit(limit)
@@ -277,6 +287,8 @@ const putAppointmentStatus = async (req, res) => {
 
         const allowedTransitions = req.user.role === "admin"
             ? { pending: ["confirmed", "cancelled"], confirmed: ["cancelled", "no_show"] }
+            : req.user.role === 'receptionist'
+                ? { confirmed: ['checked_in'] }
             : { confirmed: ["checked_in", "cancelled", "no_show"], checked_in: ["cancelled"] };
         if (!(allowedTransitions[appointment.status] || []).includes(nextStatus)) {
             return res.status(409).json({
@@ -289,6 +301,7 @@ const putAppointmentStatus = async (req, res) => {
             if (appointmentTime > Date.now()) return res.status(409).json({ success: false, message: "Chỉ có thể ghi nhận vắng mặt sau giờ hẹn." });
         }
         appointment.status = nextStatus;
+        if (nextStatus === 'checked_in' && req.user.role === 'receptionist') appointment.checkedInBy = req.user._id;
         if (nextStatus === "cancelled") appointment.activeSlot = undefined;
         await appointment.save();
         return res.json({
@@ -309,10 +322,25 @@ const putAppointmentStatus = async (req, res) => {
             .json({ success: false, message: "Không thể cập nhật lịch khám." });
     }
 };
+
+const assignNurses = async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Mã lịch khám không hợp lệ.' });
+    const nurseIds = req.body.nurseIds;
+    if (!Array.isArray(nurseIds) || nurseIds.some(id => !mongoose.isValidObjectId(id))) return res.status(400).json({ success: false, message: 'Danh sách điều dưỡng không hợp lệ.' });
+    const uniqueIds = [...new Set(nurseIds.map(String))];
+    if (uniqueIds.length > 10) return res.status(400).json({ success: false, message: 'Mỗi lịch khám được phân công tối đa 10 điều dưỡng.' });
+    const activeNurses = await User.countDocuments({ _id: { $in: uniqueIds }, role: 'nurse', isActive: { $ne: false } });
+    if (activeNurses !== uniqueIds.length) return res.status(400).json({ success: false, message: 'Có tài khoản điều dưỡng không hợp lệ hoặc đã khóa.' });
+    const appointment = await appointmentModel.findByIdAndUpdate(req.params.id, { $set: { assignedNurses: uniqueIds } }, { new: true })
+      .populate('patient', 'name email phone dateOfBirth gender').populate('doctor', 'name specialty').populate('assignedNurses', 'name email phone');
+    if (!appointment) return res.status(404).json({ success: false, message: 'Không tìm thấy lịch khám.' });
+    return res.json({ success: true, data: appointment });
+};
 module.exports = {
     getAllAvailability,
     createAppointment,
     getAllAppointment,
     putAppointment,
-    putAppointmentStatus
+    putAppointmentStatus,
+    assignNurses,
 };

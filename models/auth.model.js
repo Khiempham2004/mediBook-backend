@@ -19,7 +19,7 @@ const authSchema = new mongoose.Schema(
     password: { type: String, required: true, select: false },
     role: {
       type: String,
-      enum: ["patient", "doctor", "admin"],
+      enum: ["patient", "doctor", "admin", "receptionist", "nurse"],
       default: "patient",
       required: true,
     },

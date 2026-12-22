@@ -8,6 +8,9 @@ const doctorsRoutes = require('./routes/doctors.routes');
 const appointmentsRoutes = require('./routes/appointments.routes');
 const medicalRecordsRoutes = require('./routes/medical-records.routes');
 const prescriptionsRoutes = require('./routes/prescriptions.routes');
+const labOrdersRoutes = require('./routes/lab-orders.routes');
+const nursingRoutes = require('./routes/nursing.routes');
+const staffRoutes = require('./routes/staff.routes');
 const cookieParser = require("cookie-parser");
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,6 +23,9 @@ app.use('/api/doctors', doctorsRoutes);
 app.use('/api/appointments', appointmentsRoutes);
 app.use('/api/medical-records', medicalRecordsRoutes);
 app.use('/api/prescriptions', prescriptionsRoutes);
+app.use('/api/lab-orders', labOrdersRoutes);
+app.use('/api/nurse', nursingRoutes);
+app.use('/api/staff', staffRoutes);
 
 app.get('/' , (req , res)=>{
    res.send('hello from simple server :)')
