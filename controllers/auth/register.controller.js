@@ -10,8 +10,6 @@ const register = async (req, res) => {
         : "";
     const password =
       typeof req.body.password === "string" ? req.body.password : "";
-    // Public self-registration is limited to patients; staff accounts are admin-provisioned.
-    // const role = "patient";
     const role = typeof req.body.role === "string"
       ? req.body.role.trim().toLowerCase()
       : "patient";
@@ -71,7 +69,6 @@ const register = async (req, res) => {
         .status(409)
         .json({ success: false, message: "Email này đã được đăng ký." });
     }
-    console.error("Register failed:", error.message);
     return res
       .status(500)
       .json({ success: false, message: "Không thể tạo tài khoản lúc này." });

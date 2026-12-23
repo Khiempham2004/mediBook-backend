@@ -1,5 +1,5 @@
 const User = require('../../models/auth.model');
-const { verifyPassword, toPublicUser, createAccessToken } = require('./auth.utils');
+const { verifyPassword, toPublicUser, createAccessToken, createRefreshToken } = require('./auth.utils');
 
 const login = async (req, res) => {
   try {
@@ -30,11 +30,13 @@ const login = async (req, res) => {
     // Use the role stored on this account consistently in the JWT and response.
     const role = user.role;
     const token = createAccessToken({ ...user.toObject(), role });
+    const refreshToken = createRefreshToken(user);
 
     return res.status(200).json({
       success: true,
       message: "Đăng nhập thành công",
       token,
+      refreshToken,
       role,
       user: toPublicUser(user),
     });

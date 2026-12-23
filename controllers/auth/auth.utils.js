@@ -42,6 +42,14 @@ function createAccessToken(user) {
   );
 }
 
+function createRefreshToken(user) {
+  return jwt.sign(
+    { id: user._id.toString(), type: "refresh" },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+}
+
 // Chỉ trả thông tin công khai, không trả mật khẩu
 function toPublicUser(user) {
   return {
@@ -56,5 +64,6 @@ module.exports = {
   hashPassword,
   verifyPassword,
   createAccessToken,
+  createRefreshToken,
   toPublicUser,
 };
