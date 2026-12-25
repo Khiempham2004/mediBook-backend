@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Payment = require('../../models/payment.model');
 const Appointment = require('../../models/appointment.model');
 const momo = require('../../services/momo.service');
+const vietQr = require('../../services/vietqr.service')
 
 const populated = (query) =>
   query
@@ -23,17 +24,26 @@ function bankTransferInfo(req, res) {
     accountName: process.env.BANK_ACCOUNT_NAME || '',
     branch: process.env.BANK_BRANCH || '',
   };
-  return res.json({ success: true, ready: Boolean(info.bankName && info.accountNumber && info.accountName), data: info });
+  return res.json({
+    success: true,
+    ready: Boolean(info.bankName && info.accountNumber && info.accountName),
+    data: info,
+  });
 }
 
 async function listPayments(req, res) {
-  const filter = req.user.role === 'patient'
-    ? { patient: req.user._id }
-    : req.user.role === 'doctor'
-      ? { doctor: req.user._id }
-      : req.user.role === 'nurse'
-        ? { appointment: { $in: await Appointment.find({ assignedNurses: req.user._id }).distinct('_id') } }
-        : {};
+  const filter =
+    req.user.role === 'patient'
+      ? { patient: req.user._id }
+      : req.user.role === 'doctor'
+        ? { doctor: req.user._id }
+        : req.user.role === 'nurse'
+          ? {
+            appointment: {
+              $in: await Appointment.find({ assignedNurses: req.user._id }).distinct('_id'),
+            },
+          }
+          : {};
   if (req.query.status) {
     if (!validStates.includes(req.query.status))
       return res
@@ -54,7 +64,11 @@ async function getPayment(req, res) {
       : req.user.role === 'doctor'
         ? { doctor: req.user._id }
         : req.user.role === 'nurse'
-          ? { appointment: { $in: await Appointment.find({ assignedNurses: req.user._id }).distinct('_id') } }
+          ? {
+            appointment: {
+              $in: await Appointment.find({ assignedNurses: req.user._id }).distinct('_id'),
+            },
+          }
           : {};
   const payment = await populated(Payment.findOne({ _id: req.params.id, ...filter })).lean();
   if (!payment)
@@ -75,14 +89,25 @@ async function createAppointmentPayment(req, res) {
   if (!appointment)
     return res
       .status(404)
-      .json({ success: false, message: 'Không tìm thấy lịch khám được phân công có thể lập hóa đơn.' });
+      .json({
+        success: false,
+        message: 'Không tìm thấy lịch khám được phân công có thể lập hóa đơn.',
+      });
   const consultationAmount = Number(req.body?.consultationAmount);
   const medicationAmount = Number(req.body?.medicationAmount || 0);
   const amount = consultationAmount + medicationAmount;
-  if (!Number.isSafeInteger(consultationAmount) || consultationAmount < 0 || !Number.isSafeInteger(medicationAmount) || medicationAmount < 0 || amount <= 0 || amount > 1000000000)
+  if (
+    !Number.isSafeInteger(consultationAmount) ||
+    consultationAmount < 0 ||
+    !Number.isSafeInteger(medicationAmount) ||
+    medicationAmount < 0 ||
+    amount <= 0 ||
+    amount > 1000000000
+  )
     return res.status(422).json({
       success: false,
-      message: 'Phí khám và tiền thuốc phải là số nguyên không âm; tổng tiền phải lớn hơn 0 và không vượt quá 1 tỷ đồng.',
+      message:
+        'Phí khám và tiền thuốc phải là số nguyên không âm; tổng tiền phải lớn hơn 0 và không vượt quá 1 tỷ đồng.',
     });
   try {
     const payment = await Payment.create({
@@ -127,8 +152,17 @@ async function approvePayment(req, res) {
     const consultationAmount = Number(req.body.consultationAmount);
     const medicationAmount = Number(req.body.medicationAmount);
     const amount = consultationAmount + medicationAmount;
-    if (!Number.isSafeInteger(consultationAmount) || consultationAmount < 0 || !Number.isSafeInteger(medicationAmount) || medicationAmount < 0 || amount <= 0 || amount > 1000000000)
-      return res.status(422).json({ success: false, message: 'Phí khám và tiền thuốc không hợp lệ.' });
+    if (
+      !Number.isSafeInteger(consultationAmount) ||
+      consultationAmount < 0 ||
+      !Number.isSafeInteger(medicationAmount) ||
+      medicationAmount < 0 ||
+      amount <= 0 ||
+      amount > 1000000000
+    )
+      return res
+        .status(422)
+        .json({ success: false, message: 'Phí khám và tiền thuốc không hợp lệ.' });
     payment.consultationAmount = consultationAmount;
     payment.medicationAmount = medicationAmount;
     payment.amount = amount;
@@ -145,7 +179,9 @@ async function startMomoPayment(req, res) {
   const payment = await Payment.findOne({ _id: req.params.id, patient: req.user._id });
   if (!payment) return res.status(404).json({ success: false, message: 'Không tìm thấy hóa đơn.' });
   if (payment.approvalStatus !== 'approved' || payment.status !== 'pending')
-    return res.status(409).json({ success: false, message: 'Hóa đơn chưa được admin duyệt hoặc đã được xử lý.' });
+    return res
+      .status(409)
+      .json({ success: false, message: 'Hóa đơn chưa được admin duyệt hoặc đã được xử lý.' });
   if (!payment.checkoutUrl) {
     try {
       const checkout = await momo.createCheckout(payment);
@@ -155,7 +191,9 @@ async function startMomoPayment(req, res) {
       payment.qrCodeUrl = checkout.qrCodeUrl;
       await payment.save();
     } catch (error) {
-      return res.status(error.status || 502).json({ success: false, message: error.message || 'Không thể tạo phiên MoMo.' });
+      return res
+        .status(error.status || 502)
+        .json({ success: false, message: error.message || 'Không thể tạo phiên MoMo.' });
     }
   }
   return res.json({
@@ -188,7 +226,8 @@ async function momoIpn(req, res) {
     provider: 'momo',
   });
   if (!payment) return ack(1, 'Payment not found');
-  if (String(body.requestId) !== String(payment.providerRequestId)) return ack(1, 'Request mismatch');
+  if (String(body.requestId) !== String(payment.providerRequestId))
+    return ack(1, 'Request mismatch');
   if (Number(body.amount) !== Math.round(payment.amount)) return ack(1, 'Amount mismatch');
   if (payment.status === 'paid') return ack(0, 'Success');
   if (payment.status !== 'pending') return ack(0, 'Payment already finalized');
@@ -226,7 +265,12 @@ async function updatePaymentStatus(req, res) {
       .status(409)
       .json({ success: false, message: 'Chỉ hoàn tiền giao dịch đã thanh toán.' });
   if (payment.method === 'momo')
-    return res.status(409).json({ success: false, message: 'Hóa đơn MoMo chỉ được cập nhật từ IPN đã xác thực của MoMo.' });
+    return res
+      .status(409)
+      .json({
+        success: false,
+        message: 'Hóa đơn MoMo chỉ được cập nhật từ IPN đã xác thực của MoMo.',
+      });
   payment.status = status;
   payment.processedBy = req.user._id;
   payment.notes = notes.trim();
@@ -240,6 +284,61 @@ async function updatePaymentStatus(req, res) {
   return res.json({ success: true, data: await populated(Payment.findById(payment._id)).lean() });
 }
 
+async function startBankTransferPayment(req, res) {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Mã hóa đơn không hợp lệ.',
+    });
+  }
+
+  const payment = await Payment.findOne({
+    _id: req.params.id,
+    patient: req.user._id,
+  });
+
+  if (!payment) {
+    return res.status(404).json({
+      success: false,
+      message: 'Không tìm thấy hóa đơn.',
+    });
+  }
+
+  if (payment.approvalStatus !== 'approved' || payment.status !== 'pending') {
+    return res.status(409).json({
+      success: false,
+      message: 'Hóa đơn chưa được duyệt hoặc đã xử lý.',
+    });
+  }
+
+  try {
+    const qr = await vietQr.createBankQR(payment);
+
+    payment.method = 'bank_transfer';
+    payment.provider = 'manual';
+    await payment.save();
+
+    return res.json({
+      success: true,
+      data: {
+        paymentId: payment._id,
+        amount: payment.amount,
+        transactionCode: payment.transactionCode,
+        qrDataURL: qr.qrDataURL,
+        transferContent: qr.content,
+        bankName: process.env.BANK_DISPLAY_NAME,
+        accountNumber: process.env.BANK_ACCOUNT_NUMBER,
+        accountName: process.env.BANK_ACCOUNT_NAME,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message || 'Không thể tạo QR chuyển khoản.',
+    });
+  }
+}
+
 module.exports = {
   listPayments,
   getPayment,
@@ -250,4 +349,5 @@ module.exports = {
   momoIpn,
   momoConfigStatus,
   bankTransferInfo,
+  startBankTransferPayment
 };
